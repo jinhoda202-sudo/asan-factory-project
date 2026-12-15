@@ -20,6 +20,7 @@ bash install/pack_large_files.sh /media/사용자/디스크/asan_bundle
 ```bash
 sudo apt update && sudo apt install -y git gh
 gh auth login
+gh auth setup-git
 gh repo clone jinhoda202-sudo/asan-autonomous-driving ~/asan_autonomous_driving
 ```
 
