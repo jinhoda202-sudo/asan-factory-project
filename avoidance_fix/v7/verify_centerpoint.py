@@ -19,6 +19,7 @@ def main():
         while rclpy.ok() and time.monotonic() < deadline:
             services = [s for s, types in n.get_service_names_and_types()
                         if s.endswith('/get_parameters') and 'centerpoint' in s.lower()
+                        and not s.startswith('/asan_centerpoint_verification/')
                         and 'rcl_interfaces/srv/GetParameters' in types and s not in verified]
             for name in services:
                 client = n.create_client(GetParameters, name)
@@ -31,6 +32,8 @@ def main():
                     if not f.done() or f.result() is None:
                         continue
                     vals = f.result().values
+                    if len(vals) != len(names):  # parameters not declared yet
+                        continue
                     good = True
                     for cls, value in zip(classes, vals):
                         scores = list(value.double_array_value) if value.type == ParameterType.PARAMETER_DOUBLE_ARRAY else []

@@ -60,5 +60,5 @@ ngrok config add-authtoken 인증토큰
 | `01_entry` | CARLA와 UI 실행 파일, 기본 실행 파일 |
 | `03_vehicle_ws` | 박스트럭 ROS 패키지 |
 | `04_autoware_changes` | Autoware에 적용할 변경 내용 |
-| `06_map_data` | 점군 지도 |
+| `06_map_data` | 점군 지도, 공장 위치 |
 | `avoidance_fix` | Autoware 실행 파일과 장애물 회피 모듈 |

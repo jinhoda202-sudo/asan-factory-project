@@ -113,6 +113,29 @@ do_autoware() {
     --cmake-args -DCMAKE_BUILD_TYPE=Release
 }
 
+# The launcher compares against unmodified avoidance modules and refuses to start without this build.
+build_stock_modules() {
+  local names=(static_obstacle_avoidance dynamic_obstacle_avoidance avoidance_by_lane_change)
+  local universe="$aw/src/universe/autoware_universe" rev work pkg path n name
+  local pkgs=()
+  rev="$(git -C "$universe" rev-parse HEAD)"
+  work="$HOME/.cache/asan_native_all_avoidance/stock-${rev:0:12}"
+  if [[ -f "$work/complete" ]]; then echo "이미 빌드됨: $work"; return; fi
+  for name in "${names[@]}"; do
+    pkg="autoware_behavior_path_${name}_module"; pkgs+=("$pkg")
+    path="$(colcon list --base-paths "$universe" --packages-select "$pkg" --paths-only)"
+    [[ -f "$path/package.xml" ]] || die "Autoware 소스에서 $pkg 을 찾지 못했습니다."
+    mkdir -p "$work/src/$pkg"
+    git -C "$universe" archive "HEAD:$(git -C "$path" rev-parse --show-prefix)" | tar -x -C "$work/src/$pkg"
+  done
+  n=$(jobs_for_ram)
+  MAKEFLAGS="-j$n" CMAKE_BUILD_PARALLEL_LEVEL="$n" colcon --log-base "$work/log" build \
+    --base-paths "$work/src" --build-base "$work/build" --install-base "$work/install" --parallel-workers 1 \
+    --packages-select "${pkgs[@]}" --allow-overriding "${pkgs[@]}" \
+    --cmake-args -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
+  touch "$work/complete"
+}
+
 do_truck() {
   [[ -f "$aw/install/local_setup.bash" ]] || die "autoware 단계를 먼저 실행하세요."
   ros_env
@@ -125,7 +148,9 @@ do_truck() {
   cp -n "$repo/03_vehicle_ws/auto_boost_boxtruck.py" "$ws/"
   cd "$ws"
   colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release
-  say "회피 모듈 빌드"
+  say "순정 회피 모듈 빌드"
+  build_stock_modules
+  say "개선된 회피 모듈 빌드"
   local tmp n; tmp="$(mktemp -d)"; n=$(jobs_for_ram)
   MAKEFLAGS="-j$n" CMAKE_BUILD_PARALLEL_LEVEL="$n" colcon --log-base "$tmp/log" build \
     --base-paths "$repo/avoidance_fix/src" --build-base "$tmp/build" --install-base "$repo/avoidance_fix/install" \
@@ -158,6 +183,9 @@ do_assets() {
   place "$repo/06_map_data/pointcloud_map_0p6m.pcd" "$downloads/pointcloud_map_0p6m.pcd"
   place "$repo/06_map_data/map_projector_info.yaml" "$downloads/map_projector_info.yaml"
   place "$repo/01_entry/asan_start_left_turn_fix.sh" "$downloads/asan_start_left_turn_fix.sh"
+  # Depot and factory positions. An existing file may hold positions recorded on this PC, so keep it.
+  local places="${XDG_CONFIG_HOME:-$HOME/.config}/asan_dispatch/ag_locations_AsanFactory02.json"
+  [[ -e "$places" ]] || install -D -m 600 -- "$repo/06_map_data/ag_locations_AsanFactory02.json" "$places"
   if [[ ! -e "$carla" || ! -e "$models" ]]; then
     [[ -n "$bundle" ]] || die "--bundle 로 묶음 폴더를 지정하세요."
     [[ -f "$bundle/SHA256SUMS" ]] || die "$bundle/SHA256SUMS 파일이 없습니다."
@@ -179,6 +207,8 @@ do_verify() {
     ros2 pkg prefix "$p" >/dev/null || die "ROS 패키지가 없습니다: $p"
   done
   [[ "$(ros2 pkg prefix "$module")" == "$repo/avoidance_fix/install/$module" ]] || die "회피 모듈 위치가 다릅니다."
+  [[ -f "${XDG_CONFIG_HOME:-$HOME/.config}/asan_dispatch/ag_locations_AsanFactory02.json" ]] || die "공장 위치 파일이 없습니다. assets 단계를 다시 실행하세요."
+  compgen -G "$HOME/.cache/asan_native_all_avoidance/*/complete" >/dev/null || die "순정 회피 모듈이 없습니다. truck 단계를 다시 실행하세요."
   [[ -d "$models/lidar_centerpoint" ]] || die "인식 모델이 없습니다: lidar_centerpoint"
   echo "설치 확인 완료"
 }
