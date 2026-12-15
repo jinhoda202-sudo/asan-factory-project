@@ -1,0 +1,13 @@
+diff --git a/planning/autoware_mission_planner_universe/config/mission_planner.param.yaml b/planning/autoware_mission_planner_universe/config/mission_planner.param.yaml
+index c836cfc830..4fc712b880 100644
+--- a/planning/autoware_mission_planner_universe/config/mission_planner.param.yaml
++++ b/planning/autoware_mission_planner_universe/config/mission_planner.param.yaml
+@@ -7,7 +7,7 @@
+     arrival_check_longitudinal_overshoot_distance: 2.0
+     arrival_check_duration: 1.0
+     goal_angle_threshold_deg: 45.0
+-    enable_correct_goal_pose: false
++    enable_correct_goal_pose: true
+     reroute_time_threshold: 10.0
+     minimum_reroute_length: 30.0
+     consider_no_drivable_lanes: false # This flag is for considering no_drivable_lanes in planning or not.

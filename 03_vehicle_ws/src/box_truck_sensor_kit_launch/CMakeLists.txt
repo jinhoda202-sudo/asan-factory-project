@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.14)
+project(box_truck_sensor_kit_launch)
+find_package(ament_cmake REQUIRED)
+install(DIRECTORY config/ DESTINATION share/${PROJECT_NAME}/config)
+install(DIRECTORY launch/ DESTINATION share/${PROJECT_NAME}/launch)
+ament_package()

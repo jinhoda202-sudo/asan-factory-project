@@ -1,0 +1,22 @@
+# Built by install/install.sh truck
+/avoidance_fix/install/
+
+# Kept on the original PC only
+/02_runtime/
+/04_autoware_changes/current_files/
+/05_effective_config/
+/07_carla_visual/
+/08_reference_clock_fix/
+/avoidance_fix/test_results/
+/avoidance_fix/src/*.patch
+/ANALYSIS.md
+/SHA256SUMS
+/SOURCES.tsv
+/수정 내용과 시험 결과.md
+/ppt_영상/
+/06_map_data/ag_locations.json
+*.before_*
+*.mp4
+*.mkv
+__pycache__/
+*.pyc

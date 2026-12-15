@@ -1,0 +1,64 @@
+sensor_kit_base_link:
+  velodyne_top_base_link:
+    x: 4.546392996094246
+    y: 1.2375762480587582e-05
+    z: 3.179342853730289
+    roll: 0.0
+    pitch: 0.0
+    yaw: 0.0
+  CAM_FRONT/camera_link:
+    x: 5.731170058033486
+    y: 1.2375762480587582e-05
+    z: 2.2067094919138825
+    roll: 0.0
+    pitch: 0.0
+    yaw: 0.0
+  CAM_FRONT_LEFT/camera_link:
+    x: 4.4463929960942465
+    y: 1.243177587440032
+    z: 2.2067094919138825
+    roll: 0.0
+    pitch: 0.0
+    yaw: 0.9599310885968813
+  CAM_FRONT_RIGHT/camera_link:
+    x: 4.4463929960942465
+    y: -1.2431528359150708
+    z: 2.2067094919138825
+    roll: 0.0
+    pitch: 0.0
+    yaw: -0.9599310885968813
+  CAM_BACK/camera_link:
+    x: -1.7593996860766214
+    y: 1.2375762480587582e-05
+    z: 2.2067094919138825
+    roll: 0.0
+    pitch: 0.0
+    yaw: 3.141592653589793
+  CAM_BACK_LEFT/camera_link:
+    x: -1.7593996860766214
+    y: 1.243177587440032
+    z: 2.2067094919138825
+    roll: 0.0
+    pitch: 0.0
+    yaw: 2.181661564992912
+  CAM_BACK_RIGHT/camera_link:
+    x: -1.7593996860766214
+    y: -1.2431528359150708
+    z: 2.2067094919138825
+    roll: 0.0
+    pitch: 0.0
+    yaw: -2.181661564992912
+  gnss_link:
+    x: 0.0
+    y: 0.0
+    z: 0.0
+    roll: 0.0
+    pitch: 0.0
+    yaw: 0.0
+  tamagawa/imu_link:
+    x: 0.0
+    y: 0.0
+    z: 0.0
+    roll: 0.0
+    pitch: 0.0
+    yaw: 0.0

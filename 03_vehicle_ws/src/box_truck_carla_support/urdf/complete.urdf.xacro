@@ -1,0 +1,5 @@
+<?xml version="1.0"?>
+<robot name="box_truck" xmlns:xacro="http://ros.org/wiki/xacro">
+  <xacro:include filename="$(find box_truck_description)/urdf/vehicle.xacro"/>
+  <xacro:include filename="$(find box_truck_sensor_kit_description)/urdf/sensors.xacro"/>
+</robot>

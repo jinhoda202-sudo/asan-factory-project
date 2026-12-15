@@ -1,0 +1,100 @@
+{
+  "vehicle_id": "vehicle.project.boxtruck",
+  "source_api": "0.9.16",
+  "source_server": "294096e-dirty",
+  "base_link_actor_offset_m": [
+    -1.9463929960942465,
+    1.2375762480587582e-05,
+    -0.006709491913882176
+  ],
+  "virtual_rear_axle": "mean of the two non-steering rear axle centers; initial tandem-axle bicycle approximation",
+  "wheel_base_m": 4.408612824729985,
+  "wheel_tread_m": 1.6131266149914723,
+  "wheel_radius_m": 0.43,
+  "wheel_width_m": 0.3,
+  "wheel_width_status": "provisional; check Unreal Shape Width",
+  "steering_limit_rad": 0.55,
+  "physical_max_steer_rad": 1.221730343,
+  "mass_kg": 1500.0,
+  "bbox_actor_center_m": [
+    0.03949218988418579,
+    -3.33786012163273e-08,
+    1.4854867458343506
+  ],
+  "bbox_size_m": [
+    7.330569744110107,
+    2.3263304233551025,
+    2.9742932319641113
+  ],
+  "front_overhang_m": 1.2425572333035007,
+  "rear_overhang_m": 1.6793996860766214,
+  "left_overhang_m": 0.35660190418181514,
+  "right_overhang_m": 0.35660190418181514,
+  "expected_wheels": [
+    {
+      "index": 0,
+      "actor_local_xyz_m": [
+        2.4622148188202573,
+        -0.8065583748492031,
+        0.4233303733544255
+      ],
+      "radius_m": 0.43,
+      "max_steer_deg": 69.99999237060547
+    },
+    {
+      "index": 1,
+      "actor_local_xyz_m": [
+        2.4622248384512204,
+        0.8065682492406268,
+        0.42367596311096917
+      ],
+      "radius_m": 0.43,
+      "max_steer_deg": 69.99999237060547
+    },
+    {
+      "index": 2,
+      "actor_local_xyz_m": [
+        -1.3355038320793824,
+        -0.8065561155522118,
+        0.42314721810788913
+      ],
+      "radius_m": 0.43,
+      "max_steer_deg": 0.0
+    },
+    {
+      "index": 3,
+      "actor_local_xyz_m": [
+        -1.3354938124464297,
+        0.8065705085450645,
+        0.42349276971746
+      ],
+      "radius_m": 0.43,
+      "max_steer_deg": 0.0
+    },
+    {
+      "index": 4,
+      "actor_local_xyz_m": [
+        -2.557282414126348,
+        -0.8065457433651204,
+        0.4230882469568871
+      ],
+      "radius_m": 0.43,
+      "max_steer_deg": 0.0
+    },
+    {
+      "index": 5,
+      "actor_local_xyz_m": [
+        -2.557291925724826,
+        0.8065808534221901,
+        0.423433797562235
+      ],
+      "radius_m": 0.43,
+      "max_steer_deg": 0.0
+    }
+  ],
+  "bridge_hashes": {
+    "carla_ros.py": "19674395c1f46f282d571da84b79a6c7e05f13689f6c615481e1b004dc2a2556",
+    "carla_autoware.py": "69c9f73c0bc8916e83bb83c29ce4212bf035facd1a64bd56f9bd4d05cacd48eb",
+    "modules/sensor_kit_loader.py": "d005115e49c9c75ae6674de4982ff78367869ff3bef23c5683fd4fb31b8e1ff8"
+  }
+}

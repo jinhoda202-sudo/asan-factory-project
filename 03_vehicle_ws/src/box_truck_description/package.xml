@@ -1,0 +1,10 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>box_truck_description</name><version>0.1.0</version>
+  <description>Measured CARLA box truck integration for the reported Autoware 1.9 installation.</description>
+  <maintainer email="simulation@example.invalid">Truck simulation project</maintainer>
+  <license>Apache-2.0</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <exec_depend>xacro</exec_depend>
+  <export><build_type>ament_cmake</build_type></export>
+</package>
