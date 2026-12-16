@@ -23,9 +23,9 @@ CARLA와 Autoware는 용량이 커서 이 저장소의 코드에 들어 있지 �
 
 | 항목 | 설치 링크 | 크기 |
 |---|---|---|
-| **CARLA** (아산 공장 맵과 트럭 포함) | [프로젝트용 CARLA 받기](https://github.com/jinhoda202-sudo/asan-autonomous-driving/releases/tag/runtime-v1) | 약 7.2 GB |
+| **CARLA** (아산 공장 맵과 트럭 포함) | [프로젝트용 CARLA 받기](https://github.com/jinhoda202-sudo/asan-factory-project/releases/tag/runtime-v1) | 약 7.2 GB |
 | **Autoware 1.9.0** | [Autoware 공식 저장소](https://github.com/autowarefoundation/autoware/tree/1.9.0) | 소스 약 1.4 GB |
-| 인식 모델 | [인식 모델 받기](https://github.com/jinhoda202-sudo/asan-autonomous-driving/releases/tag/runtime-v1) | 약 3.2 GB |
+| 인식 모델 | [인식 모델 받기](https://github.com/jinhoda202-sudo/asan-factory-project/releases/tag/runtime-v1) | 약 3.2 GB |
 
 > **CARLA 공식 배포판을 설치하면 실행되지 않습니다.** 아산 맵과 트럭이 없기 때문입니다. 위의 프로젝트용 CARLA를 사용하세요. CARLA 자체에 대한 설명은 [CARLA 0.9.16 공식 페이지](https://github.com/carla-simulator/carla/releases/tag/0.9.16)에 있습니다.
 
@@ -38,7 +38,7 @@ CARLA와 Autoware는 용량이 커서 이 저장소의 코드에 들어 있지 �
 sudo apt update && sudo apt install -y git gh
 gh auth login
 gh auth setup-git
-gh repo clone jinhoda202-sudo/asan-autonomous-driving ~/asan_autonomous_driving
+gh repo clone jinhoda202-sudo/asan-factory-project ~/asan_autonomous_driving
 ```
 
 **② 한 번에 설치하기**
