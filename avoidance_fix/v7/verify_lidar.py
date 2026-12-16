@@ -32,8 +32,8 @@ def main():
     stats={'raw':[], 'filtered':[]}; subs=[]
     for key,t in [('raw','/sensing/lidar/top/pointcloud_before_sync'),('filtered','/sensing/lidar/concatenated/pointcloud')]:
         subs.append(n.create_subscription(PointCloud2,t,lambda m,k=key: stats[k].append((m.header.stamp.sec+m.header.stamp.nanosec/1e9,m.width*m.height)),qos_profile_sensor_data))
-    client=carla.Client('127.0.0.1',2000);client.set_timeout(1.0)
-    deadline=time.monotonic()+150
+    client=carla.Client('127.0.0.1',2000);client.set_timeout(5.0)   # CARLA answers slowly while Autoware is starting
+    deadline=time.monotonic()+330
     try:
         while rclpy.ok() and time.monotonic()<deadline:
             rclpy.spin_once(n,timeout_sec=0.2)
