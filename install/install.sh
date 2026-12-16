@@ -185,6 +185,19 @@ place() {
 
 part_ok() { (cd "$cache" && grep -F "  $1" "$sums" | sha256sum -c --status 2>/dev/null); }
 
+# Continues a cut-off download from where it stopped. A connection below 1 kB/s for 60 s is opened again.
+get_part() {
+  local try want
+  want="$(awk -v f="$1" '$2==f {print $1}' "$sums")"
+  for try in $(seq 20); do
+    if [[ -f "$cache/$1.part" && "$(sha256sum "$cache/$1.part" | cut -d' ' -f1)" == "$want" ]]; then mv -- "$cache/$1.part" "$cache/$1"; return; fi
+    (( try == 1 )) || { echo "이어받기 ($try/20): $1"; sleep 5; }
+    if curl -fL --connect-timeout 30 --speed-limit 1000 --speed-time 60 -C - -o "$cache/$1.part" \
+      "https://github.com/$gh_repo/releases/download/$release/$1"; then mv -- "$cache/$1.part" "$cache/$1"; return; fi
+  done
+  die "$1 을 받지 못했습니다. 인터넷을 확인하고 다시 실행하세요. 받은 곳부터 이어집니다. 계속 실패하면 $cache/$1.part 를 지우고 다시 실행하세요."
+}
+
 # Downloads one archive from the GitHub release part by part, then unpacks it.
 fetch() {
   local name="$1" target="$2" part stage parts=()
@@ -195,11 +208,7 @@ fetch() {
   for part in "${parts[@]}"; do
     if part_ok "$part"; then echo "받아 둔 파일 사용: $part"; continue; fi
     echo "내려받는 중: $part"
-    # An interrupted download continues from the .part file.
-    curl -fL --retry 5 --retry-delay 5 -C - -o "$cache/$part.part" \
-      "https://github.com/$gh_repo/releases/download/$release/$part" ||
-      die "$part 을 받지 못했습니다. 인터넷을 확인하고 다시 실행하세요. 계속 실패하면 $cache/$part.part 를 지우고 다시 실행하세요."
-    mv -- "$cache/$part.part" "$cache/$part"
+    get_part "$part"
     part_ok "$part" || { rm -f -- "$cache/$part"; die "$part 이 손상됐습니다. 다시 실행하세요."; }
   done
   # Extract beside the target first, so an interrupted copy is never taken as complete.
