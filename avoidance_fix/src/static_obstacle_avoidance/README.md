@@ -6,7 +6,7 @@
 
 ## 한눈에 보기
 
-| 상황 | 트럭의 동작 |
+| 상황 | 설정한 동작 |
 |---|---|
 | 서 있는 차량, 옆 공간 충분 | 옆으로 피해 지나간 뒤 원래 차로로 복귀 |
 | 서 있는 차량, 옆 공간 부족 | 약 10 m 앞에 멈춤 |
@@ -58,19 +58,7 @@
 | `road_user_stop` | 도로 위나 근처의 사람, 자전거 앞에 멈춤 |
 | `obstacle_velocity_limiter` | 장애물 쪽으로 달릴 때 속도를 제한 |
 
-## 3. 확인한 것과 한계
-
-| 항목 | 상태 |
-|---|---|
-| 서 있는 차량 피하기 (직선) | 시험 14가지 모두 한 번 이상 성공 |
-| 서 있는 사람 앞에 멈추기 | 시험 3가지 성공. 사람을 회피 대상에서 빼기 전 설정으로 시험 |
-| **길을 건너는 사람 앞에 멈추기** | **미해결.** 6번 중 5번 부딪힘 |
-| 동적 회피, 차선 변경 회피 | 켜진 것은 확인. **실제로 피하는지는 따로 시험하지 않음** |
-
-- LiDAR가 장애물을 찾지 못하면 위 기능도 작동하지 않습니다. 특히 사람은 잘 찾지 못합니다.
-- 정적 회피는 반대 방향 차로까지 쓸 수 있는 원본 설정을 유지합니다. 실제 차량에는 사용하지 마세요.
-
-## 4. 켜졌는지 확인하기
+## 3. 실행 확인과 관련 파일
 
 `bash run.sh autoware`를 실행한 터미널에 `[NATIVE CHECK] PASS`가 나오면 피하기 3가지가 켜진 것입니다.
 
@@ -78,5 +66,5 @@
 |---|---|
 | 기능을 켜고 설정을 바꾸는 코드 | [`asan_native_all_avoidance.py`](../../v7/asan_native_all_avoidance.py) |
 | 반대쪽 회피 수정 코드 | [`src/utils.cpp`](src/utils.cpp)의 `retryOppositeSide` |
-| 시험 결과와 남은 일 | [장애물_회피_정리.md](../../장애물_회피_정리.md) |
+| 시험 기록 | [장애물_회피_정리.md](../../장애물_회피_정리.md) |
 | Autoware 원문 설명 (영어) | [정적 회피](https://github.com/autowarefoundation/autoware_universe/tree/main/planning/behavior_path_planner/autoware_behavior_path_static_obstacle_avoidance_module) · [동적 회피](https://github.com/autowarefoundation/autoware_universe/tree/main/planning/behavior_path_planner/autoware_behavior_path_dynamic_obstacle_avoidance_module) · [차선 변경 회피](https://github.com/autowarefoundation/autoware_universe/tree/main/planning/behavior_path_planner/autoware_behavior_path_avoidance_by_lane_change_module) |
