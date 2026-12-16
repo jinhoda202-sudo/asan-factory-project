@@ -16,7 +16,7 @@ free=$(df -BG --output=avail "$out" | tail -1 | tr -dc 0-9)
 # GitHub release files must stay below 2 GB each. TensorRT .engine caches are per GPU.
 pack() {
   echo "묶는 중: $2"
-  tar -h -c -C "$1" --exclude='*.engine' --exclude='*/Saved/Logs/*' "$2" | zstd -q -T0 -9 | split -b 1900M -d - "$out/$2.tar.zst."
+  tar -h -c -C "$1" --exclude='*.engine' --exclude='*/Saved/Logs/*' --exclude='*/Saved/Crashes/*' "$2" | zstd -q -T0 -9 | split -b 1900M -d - "$out/$2.tar.zst."
 }
 pack "$dist" AsanVisualLoading
 pack "$data" ml_models

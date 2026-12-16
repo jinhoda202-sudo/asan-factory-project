@@ -15,7 +15,6 @@ CARLA 시뮬레이터 속 아산 산업단지에서 트럭이 스스로 화물�
 | 그래픽카드 | NVIDIA (검증한 PC는 8 GB) |
 | 메모리 | 14 GB 이상 |
 | 여유 공간 | 80 GB 이상 |
-| 깃허브 계정 | **이 저장소에 초대된 계정** (비공개 저장소) |
 
 ## 2. 설치 링크
 
@@ -35,10 +34,8 @@ CARLA와 Autoware는 용량이 커서 이 저장소의 코드에 들어 있지 �
 
 **① 프로젝트 받기**
 ```bash
-sudo apt update && sudo apt install -y git gh
-gh auth login
-gh auth setup-git
-gh repo clone jinhoda202-sudo/asan-factory-project ~/asan_autonomous_driving
+sudo apt update && sudo apt install -y git
+git clone https://github.com/jinhoda202-sudo/asan-factory-project.git ~/asan_autonomous_driving
 ```
 
 **② 한 번에 설치하기**
@@ -51,7 +48,7 @@ bash install/install.sh all
 - 다시 시작하라는 안내가 나오면 PC를 다시 시작하고 **② 명령을 한 번 더** 실행합니다.
 - Autoware를 빌드하므로 몇 시간 걸릴 수 있습니다. 중간에 멈춰도 같은 명령으로 이어집니다.
 
-`설치 확인 완료`가 나오면 끝입니다. 단계별 설명은 [설치 방법.md](설치%20방법.md)에 있습니다.
+`설치 확인 완료`가 나오면 끝입니다. 나중에 새 버전을 받을 때는 같은 폴더에서 `git pull`을 하고 `bash install/install.sh autoware`, `bash install/install.sh truck`을 차례로 실행합니다. 단계별 설명은 [설치 방법.md](설치%20방법.md)에 있습니다.
 
 ## 4. 실행
 

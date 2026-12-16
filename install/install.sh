@@ -89,18 +89,24 @@ do_deps() {
   # Models come from the GitHub release, so the artifacts download is skipped.
   ansible-playbook autoware.dev_env.install_dev_env --ask-become-pass --skip-tags artifacts \
     -e "{\"cuda_install_drivers\": $driver}"
-  sudo apt-get install -y gh python3-pip python3-colcon-common-extensions python3-rosdep \
-    ros-humble-rmw-cyclonedds-cpp xdg-user-dirs zstd
+  sudo apt-get install -y curl python3-pip python3-colcon-common-extensions python3-rosdep \
+    ros-humble-rmw-cyclonedds-cpp xdg-user-dirs zstd libvulkan1
   python3 -m pip install --user carla==0.9.16 shapely==2.1.2
-  command -v ngrok >/dev/null || sudo snap install ngrok
+  # Only for access from outside; the local screen works without it.
+  command -v ngrok >/dev/null || sudo snap install ngrok || echo "주의: ngrok을 설치하지 못했습니다. 외부 접속만 사용할 수 없습니다."
 }
 
 apply_patch() {
   local dir="$aw/src/$1" name="$2" patch="$repo/04_autoware_changes/$2.patch"
+  # A copy of what was applied, so a later version of the patch can replace it.
+  local applied="$dir/.git/asan_applied.patch"
   [[ "$(git -C "$dir" rev-parse HEAD)" == "$(cat "$repo/04_autoware_changes/$name.revision")" ]] ||
     die "$dir 의 버전이 다릅니다."
-  if git -C "$dir" apply --reverse --check "$patch" 2>/dev/null; then echo "이미 적용됨: $name"
-  elif git -C "$dir" apply --check "$patch"; then git -C "$dir" apply "$patch"; echo "적용: $name"
+  if git -C "$dir" apply --reverse --check "$patch" 2>/dev/null; then echo "이미 적용됨: $name"; cp -- "$patch" "$applied"; return; fi
+  if [[ -f "$applied" ]] && ! cmp -s -- "$applied" "$patch" && git -C "$dir" apply --reverse --check "$applied" 2>/dev/null; then
+    git -C "$dir" apply --reverse "$applied"; rm -f -- "$applied"; echo "이전 변경 내용 되돌림: $name"
+  fi
+  if git -C "$dir" apply --check "$patch"; then git -C "$dir" apply "$patch"; cp -- "$patch" "$applied"; echo "적용: $name"
   else die "$name 변경 내용을 적용하지 못했습니다. $dir 에 다른 수정이 있는지 확인하세요."; fi
 }
 
@@ -188,10 +194,13 @@ fetch() {
   mkdir -p "$cache"
   for part in "${parts[@]}"; do
     if part_ok "$part"; then echo "받아 둔 파일 사용: $part"; continue; fi
-    rm -f -- "$cache/$part"
     echo "내려받는 중: $part"
-    gh release download "$release" -R "$gh_repo" -p "$part" -D "$cache" || die "$part 을 받지 못했습니다. 인터넷을 확인하고 다시 실행하세요."
-    part_ok "$part" || die "$part 이 손상됐습니다. 다시 실행하세요."
+    # An interrupted download continues from the .part file.
+    curl -fL --retry 5 --retry-delay 5 -C - -o "$cache/$part.part" \
+      "https://github.com/$gh_repo/releases/download/$release/$part" ||
+      die "$part 을 받지 못했습니다. 인터넷을 확인하고 다시 실행하세요. 계속 실패하면 $cache/$part.part 를 지우고 다시 실행하세요."
+    mv -- "$cache/$part.part" "$cache/$part"
+    part_ok "$part" || { rm -f -- "$cache/$part"; die "$part 이 손상됐습니다. 다시 실행하세요."; }
   done
   # Extract beside the target first, so an interrupted copy is never taken as complete.
   mkdir -p "$(dirname "$target")"
@@ -211,15 +220,13 @@ do_assets() {
   # Depot and factory positions. An existing file may hold positions recorded on this PC, so keep it.
   local places="${XDG_CONFIG_HOME:-$HOME/.config}/asan_dispatch/ag_locations_AsanFactory02.json"
   [[ -e "$places" ]] || install -D -m 600 -- "$repo/06_map_data/ag_locations_AsanFactory02.json" "$places"
-  if [[ ! -e "$carla" || ! -e "$models" ]]; then
-    gh auth status >/dev/null 2>&1 || die "깃허브 로그인이 필요합니다: gh auth login"
-  fi
   say "CARLA와 인식 모델 내려받기"
   fetch AsanVisualLoading "$carla"
   fetch ml_models "$models"
 }
 
 do_ngrok() {
+  if ! command -v ngrok >/dev/null; then echo "ngrok이 없어 건너뜁니다."; return; fi
   if ngrok config check >/dev/null 2>&1; then echo "ngrok 설정이 이미 있습니다."; return; fi
   local token
   echo "휴대폰 등 외부에서 UI에 접속할 때만 필요합니다. 프로젝트 ngrok 계정의 토큰이 없으면 Enter를 눌러 건너뛰세요."
