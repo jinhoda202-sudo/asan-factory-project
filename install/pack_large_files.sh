@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run on the PC that already works: packs CARLA and the models, which are too large for GitHub.
+# Only for updating the GitHub release: packs CARLA and the models on the PC that already works.
 # Usage: bash install/pack_large_files.sh <output folder>
 set -euo pipefail
 [[ $# -eq 1 ]] || { echo '사용법: bash install/pack_large_files.sh <저장할 폴더>' >&2; exit 2; }
@@ -13,14 +13,14 @@ free=$(df -BG --output=avail "$out" | tail -1 | tr -dc 0-9)
 (( free >= 22 )) || { echo "여유 공간이 부족합니다: ${free} GB (22 GB 필요)" >&2; exit 1; }
 
 # -h stores the real files: this build is mostly links into another local folder.
-# Parts stay below 4 GB so that FAT32 drives work. TensorRT .engine caches are per GPU.
+# GitHub release files must stay below 2 GB each. TensorRT .engine caches are per GPU.
 pack() {
   echo "묶는 중: $2"
-  tar -h -c -C "$1" --exclude='*.engine' "$2" | zstd -q -T0 -3 | split -b 3900M -d - "$out/$2.tar.zst."
+  tar -h -c -C "$1" --exclude='*.engine' --exclude='*/Saved/Logs/*' "$2" | zstd -q -T0 -9 | split -b 1900M -d - "$out/$2.tar.zst."
 }
 pack "$dist" AsanVisualLoading
 pack "$data" ml_models
 cd "$out"
-sha256sum ./*.tar.zst.* > SHA256SUMS
+sha256sum -- *.tar.zst.* > SHA256SUMS
 du -sh "$out"
-echo "완료: $out 폴더 전체를 새 PC로 복사하세요."
+echo "완료: *.tar.zst.* 파일을 깃허브 릴리스에 올리고, SHA256SUMS를 install/release_files.sha256으로 저장하세요."

@@ -16,7 +16,8 @@ def main():
     modules=('static_obstacle_avoidance','dynamic_obstacle_avoidance','avoidance_by_lane_change')
     lane_changes=('lane_change_left','lane_change_right')
     policies=tuple('avoidance.target_filtering.'+m+'.policy' for m in ('avoidance_for_close_vehicle','avoidance_for_ambiguous_vehicle','avoidance_for_parking_violation_vehicle','avoidance_for_adjacent_lane_stop_vehicle'))
-    names=['launch_modules','slots',*[f'{m}.enable_rtc' for m in (*modules,*lane_changes)],*policies,'avoidance.safety_check.enable','avoidance.use_lane_type','avoidance.use_hatched_road_markings','avoidance.use_intersection_areas','avoidance.use_freespace_areas','avoidance.avoidance.longitudinal.nominal_avoidance_speed']
+    people=('avoidance.target_filtering.target_type.pedestrian','dynamic_avoidance.target_object.pedestrian')
+    names=['launch_modules','slots',*[f'{m}.enable_rtc' for m in (*modules,*lane_changes)],*policies,'avoidance.safety_check.enable','avoidance.use_lane_type','avoidance.use_hatched_road_markings','avoidance.use_intersection_areas','avoidance.use_freespace_areas','avoidance.avoidance.longitudinal.nominal_avoidance_speed',*people]
     try:
         if not client.wait_for_service(timeout_sec=120.):
             print('[NATIVE CHECK] planner parameter service not ready',flush=True); return
@@ -53,6 +54,8 @@ def main():
         policies_ok=all(values.get(p) in ('auto',None) for p in policies) and values.get(policies[1])=='auto'
         safety=values.get('avoidance.safety_check.enable')
         print(f'[NATIVE CHECK] lane slots/RTC={lanes_ok} lane plugin={lane_plugin_ok} auto policies={policies_ok} safety={safety}',flush=True)
+        people_ok=all(values.get(p) is False for p in people)
+        print(f'[NATIVE CHECK] people are stopped for, not avoided={people_ok}',flush=True)
         planner_node='behavior_path_planner'
         planner_ns='/planning/scenario_planning/lane_driving/behavior_planning'
         try:
@@ -79,7 +82,7 @@ def main():
         for m in modules:
             for path in sorted(found[m]): print('[NATIVE CHECK] loaded:',path,flush=True)
         good=complete and all(found[m] and all(path.startswith(f'{root(m)}/{packages[m]}/lib/') for path in found[m]) for m in modules)
-        if desired and good and lanes_ok and lane_plugin_ok and policies_ok and safety is True: print('[NATIVE CHECK] PASS: native avoidance modules, lane change, auto policies and safety checks verified',flush=True)
+        if desired and good and lanes_ok and lane_plugin_ok and policies_ok and people_ok and safety is True: print('[NATIVE CHECK] PASS: native avoidance modules, lane change, auto policies and safety checks verified',flush=True)
         else: print('[NATIVE CHECK] NOT VERIFIED: check module parameters and library paths above',flush=True)
     finally:
         node.destroy_node()

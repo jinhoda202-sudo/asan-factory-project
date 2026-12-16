@@ -3,6 +3,8 @@
 set -euo pipefail
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
+# Own ROS channel: other ROS computers on the same network use the default 0 and break AUTO.
+export ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-77}"
 case "${1:-}" in
   autoware)
     [[ -f "$repo/avoidance_fix/install/local_setup.bash" ]] ||

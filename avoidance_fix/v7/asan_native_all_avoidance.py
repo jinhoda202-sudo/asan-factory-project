@@ -164,6 +164,19 @@ def change_preset(data):
     return changed
 
 
+def stop_only_for_people(targets,name):
+    if 'pedestrian' not in targets: raise RuntimeError(f'{name} 회피 대상에서 사람 항목을 찾지 못했습니다')
+    print(f"[FIX] {name} avoidance target pedestrian: {targets['pedestrian']} -> False (stop only)",flush=True)
+    targets['pedestrian']=False
+
+
+def configure_dynamic(raw):
+    import yaml
+    data=yaml.safe_load(raw); params=data['/**']['ros__parameters']
+    stop_only_for_people(params.get('dynamic_avoidance',params)['target_object'],'dynamic')
+    return yaml.safe_dump(data,sort_keys=False)
+
+
 def configure_static(raw):
     import yaml
     data=yaml.safe_load(raw)
@@ -205,6 +218,11 @@ def configure_static(raw):
     condition=filters['avoidance_for_ambiguous_vehicle']['condition']
     print(f"[FIX] ambiguous th_stopped_time: {condition['th_stopped_time']} -> 1.0",flush=True)
     condition['th_stopped_time']=1.0
+    # People are only stopped for, never steered around. The safety check still counts them,
+    # so avoiding a car may not lead the truck into a person.
+    stop_only_for_people(filters['target_type'],'static')
+    if avoidance['safety_check']['target_type'].get('pedestrian') is not True:
+        raise RuntimeError('회피 안전 검사에서 사람이 빠져 있습니다')
     if avoidance.get('safety_check',{}).get('enable') is not True:
         raise RuntimeError('원본 정적 회피 안전 검사 활성화 확인 실패')
     return yaml.safe_dump(data,sort_keys=False)
@@ -239,6 +257,8 @@ def private_configs(prefix):
         raw=stock_file(src[0]); dest=copy_share(name)/rel
         if filename == 'static_obstacle_avoidance.param.yaml':
             dest.write_text(configure_static(raw))
+        elif filename == 'dynamic_obstacle_avoidance.param.yaml':
+            dest.write_text(configure_dynamic(raw))
         elif filename != 'scene_module_manager.param.yaml':
             dest.write_bytes(raw)
         else:
@@ -297,7 +317,8 @@ def launch_native(commands, native_range, density, patch_launch, patch_lidar_den
     text=install_map(select_complete_map(isolate(text),map_file))
     commands=(*commands,("asan_native_all_verification",[sys.executable,"-u",str(HERE/"verify_native.py")]),
               ("asan_centerpoint_verification",[sys.executable,"-u",str(HERE/"verify_centerpoint.py")]),
-              ("asan_lidar_verification",[sys.executable,"-u",str(HERE/"verify_lidar.py")]))
+              ("asan_lidar_verification",[sys.executable,"-u",str(HERE/"verify_lidar.py")]),
+              ("asan_release_stop_limit",[sys.executable,"-u",str(HERE/"asan_release_stop_limit.py")]))
     text=patch_launch(patch_lidar_density(patch_signal_bridge(patch_launcher(text)),density),commands,native_range)
     anchor='source "$HOME/box_truck_autoware_ws/install/local_setup.bash"\n\nmkdir -p -- "$map_dir"'
     if text.count(anchor)!=1: raise RuntimeError('ROS 환경 삽입 위치 불일치')

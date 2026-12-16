@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Installs everything needed to run the Asan stack on a new PC.
-# Usage: bash install/install.sh <step> [--bundle DIR]
+# Usage: bash install/install.sh <step>
 set -euo pipefail
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -11,21 +11,25 @@ carla="$HOME/carla_truck_src/Dist/AsanVisualLoading"
 aw_tag=1.9.0
 aw_commit=10718787ba6e28f038a0cb29ff99cc627b5abfd2
 module=autoware_behavior_path_static_obstacle_avoidance_module
-bundle=""
+gh_repo=jinhoda202-sudo/asan-autonomous-driving
+release=runtime-v1
+sums="$repo/install/release_files.sha256"
+cache="$HOME/.cache/asan_install"
 
 say() { printf '\n[%s] %s\n' "$step" "$*"; }
 die() { printf '\n[오류] %s\n' "$*" >&2; exit 1; }
 usage() {
   cat <<'E'
-사용법: bash install/install.sh <단계> [--bundle 묶음폴더]
+사용법: bash install/install.sh <단계>
 
+  all       처음부터 끝까지 설치. 중간에 멈추면 같은 명령을 다시 실행
   check     PC 사양 확인 (아무것도 설치하지 않음)
-  deps      ROS 2, CUDA, TensorRT, ngrok 등 설치 (sudo 필요)
+  deps      그래픽 드라이버, ROS 2, CUDA, TensorRT, ngrok 등 설치 (sudo 필요)
   autoware  Autoware 1.9.0 내려받기, 변경 적용, 빌드
   truck     박스트럭 패키지와 회피 모듈 빌드
-  assets    CARLA, 인식 모델, 지도 배치 (--bundle 필요)
+  assets    CARLA와 인식 모델 내려받기, 지도 배치
+  ngrok     외부 접속용 ngrok 토큰 등록 (선택)
   verify    설치 결과 확인
-  all       위 단계를 순서대로 모두 실행 (--bundle 필요)
 E
 }
 
@@ -51,11 +55,16 @@ do_check() {
   if [[ "$VERSION_ID" == 22.04 ]]; then echo "OK   Ubuntu 22.04"; else echo "실패 Ubuntu 22.04가 필요합니다 (현재 $VERSION_ID)"; bad=1; fi
   if [[ "$(uname -m)" == x86_64 ]]; then echo "OK   x86_64"; else echo "실패 x86_64 PC가 필요합니다"; bad=1; fi
   if gpu=$(nvidia-smi --query-gpu=name,memory.total --format=csv,noheader 2>/dev/null); then echo "OK   GPU $gpu"
-  else echo "실패 NVIDIA 드라이버를 먼저 설치하세요: sudo ubuntu-drivers install"; bad=1; fi
+  elif grep -qi 0x10de /sys/bus/pci/devices/*/vendor; then
+    echo "OK   NVIDIA 그래픽카드 (드라이버는 deps 단계에서 설치)"
+    if command -v mokutil >/dev/null && mokutil --sb-state 2>/dev/null | grep -q enabled; then
+      echo "주의 Secure Boot가 켜져 있습니다. BIOS에서 끄지 않으면 드라이버가 동작하지 않을 수 있습니다"
+    fi
+  else echo "실패 NVIDIA 그래픽카드가 없습니다"; bad=1; fi
   mem=$(awk '/MemTotal/ {print int($2/1048576)}' /proc/meminfo)
   if (( mem >= 14 )); then echo "OK   메모리 ${mem} GB"; else echo "주의 메모리 ${mem} GB. 검증한 PC는 14 GB입니다"; fi
   free=$(df -BG --output=avail "$HOME" | tail -1 | tr -dc 0-9)
-  if (( free >= 60 )); then echo "OK   여유 공간 ${free} GB"; else echo "주의 여유 공간 ${free} GB. 새로 설치하려면 60 GB 이상을 권장합니다"; fi
+  if (( free >= 80 )); then echo "OK   여유 공간 ${free} GB"; else echo "주의 여유 공간 ${free} GB. 새로 설치하려면 80 GB 이상을 권장합니다"; fi
   return "$bad"
 }
 
@@ -75,9 +84,12 @@ do_deps() {
   export PATH="$HOME/.local/bin:$PATH"
   cd "$aw"
   ansible-galaxy collection install -f -r ansible-galaxy-requirements.yaml
-  # Models come from the bundle, so the artifacts download is skipped.
-  ansible-playbook autoware.dev_env.install_dev_env --ask-become-pass --skip-tags artifacts
-  sudo apt-get install -y python3-vcstool python3-colcon-common-extensions python3-rosdep \
+  # Keep a working graphics driver; install one only when there is none.
+  local driver=true; if nvidia-smi >/dev/null 2>&1; then driver=false; fi
+  # Models come from the GitHub release, so the artifacts download is skipped.
+  ansible-playbook autoware.dev_env.install_dev_env --ask-become-pass --skip-tags artifacts \
+    -e "{\"cuda_install_drivers\": $driver}"
+  sudo apt-get install -y gh python3-pip python3-colcon-common-extensions python3-rosdep \
     ros-humble-rmw-cyclonedds-cpp xdg-user-dirs zstd
   python3 -m pip install --user carla==0.9.16 shapely==2.1.2
   command -v ngrok >/dev/null || sudo snap install ngrok
@@ -165,16 +177,29 @@ place() {
   else die "$2 이 이미 있고 내용이 다릅니다. 옮긴 뒤 다시 실행하세요."; fi
 }
 
-unpack() {
-  local name="$1" target="$2"
+part_ok() { (cd "$cache" && grep -F "  $1" "$sums" | sha256sum -c --status 2>/dev/null); }
+
+# Downloads one archive from the GitHub release part by part, then unpacks it.
+fetch() {
+  local name="$1" target="$2" part stage parts=()
   if [[ -e "$target" ]]; then echo "이미 있어 건너뜀: $target"; return; fi
-  compgen -G "$bundle/$name.tar.zst.*" >/dev/null || die "$bundle 에 $name.tar.zst.* 파일이 없습니다."
+  mapfile -t parts < <(awk '{print $2}' "$sums" | grep "^$name\.tar\.zst\.")
+  (( ${#parts[@]} > 0 )) || die "$sums 에 $name 파일이 없습니다."
+  mkdir -p "$cache"
+  for part in "${parts[@]}"; do
+    if part_ok "$part"; then echo "받아 둔 파일 사용: $part"; continue; fi
+    rm -f -- "$cache/$part"
+    echo "내려받는 중: $part"
+    gh release download "$release" -R "$gh_repo" -p "$part" -D "$cache" || die "$part 을 받지 못했습니다. 인터넷을 확인하고 다시 실행하세요."
+    part_ok "$part" || die "$part 이 손상됐습니다. 다시 실행하세요."
+  done
   # Extract beside the target first, so an interrupted copy is never taken as complete.
   mkdir -p "$(dirname "$target")"
-  local stage; stage="$(mktemp -d "$(dirname "$target")/.unpack-XXXXXX")"
-  cat "$bundle/$name.tar.zst."* | zstd -dc | tar -x -C "$stage"
+  stage="$(mktemp -d "$(dirname "$target")/.unpack-XXXXXX")"
+  (cd "$cache" && cat -- "${parts[@]}") | zstd -dc | tar -x -C "$stage"
   mv -- "$stage/$name" "$target"
   rmdir -- "$stage"
+  (cd "$cache" && rm -f -- "${parts[@]}")
   echo "배치 완료: $target"
 }
 
@@ -187,14 +212,21 @@ do_assets() {
   local places="${XDG_CONFIG_HOME:-$HOME/.config}/asan_dispatch/ag_locations_AsanFactory02.json"
   [[ -e "$places" ]] || install -D -m 600 -- "$repo/06_map_data/ag_locations_AsanFactory02.json" "$places"
   if [[ ! -e "$carla" || ! -e "$models" ]]; then
-    [[ -n "$bundle" ]] || die "--bundle 로 묶음 폴더를 지정하세요."
-    [[ -f "$bundle/SHA256SUMS" ]] || die "$bundle/SHA256SUMS 파일이 없습니다."
-    say "묶음 파일 검사"
-    (cd "$bundle" && sha256sum -c --quiet SHA256SUMS) || die "묶음 파일이 손상됐습니다. 다시 복사하세요."
+    gh auth status >/dev/null 2>&1 || die "깃허브 로그인이 필요합니다: gh auth login"
   fi
-  say "CARLA와 인식 모델 배치"
-  unpack AsanVisualLoading "$carla"
-  unpack ml_models "$models"
+  say "CARLA와 인식 모델 내려받기"
+  fetch AsanVisualLoading "$carla"
+  fetch ml_models "$models"
+}
+
+do_ngrok() {
+  if ngrok config check >/dev/null 2>&1; then echo "ngrok 설정이 이미 있습니다."; return; fi
+  local token
+  echo "휴대폰 등 외부에서 UI에 접속할 때만 필요합니다. 프로젝트 ngrok 계정의 토큰이 없으면 Enter를 눌러 건너뛰세요."
+  read -rsp "ngrok 인증 토큰 (선택): " token || true; echo
+  if [[ -z "$token" ]]; then echo "건너뜀: 이 PC의 UI는 그대로 사용할 수 있습니다."; return; fi
+  ngrok config add-authtoken "$token" >/dev/null
+  echo "ngrok 등록 완료"
 }
 
 do_verify() {
@@ -213,18 +245,25 @@ do_verify() {
   echo "설치 확인 완료"
 }
 
-step="${1:-}"; [[ $# -gt 0 ]] && shift
-while [[ $# -gt 0 ]]; do
-  case "$1" in
-    --bundle) [[ $# -ge 2 ]] || die "--bundle 뒤에 폴더를 적으세요."; bundle="$(realpath -- "$2")"; shift 2 ;;
-    *) usage; exit 2 ;;
-  esac
-done
+do_all() {
+  do_check || die "위의 실패 항목을 해결한 뒤 다시 실행하세요."
+  mkdir -p "$cache"
+  step=deps
+  if [[ ! -f "$cache/deps.done" ]]; then say "시작"; do_deps; touch "$cache/deps.done"; fi
+  if ! nvidia-smi >/dev/null 2>&1; then
+    printf '\n그래픽 드라이버를 설치했습니다. PC를 다시 시작한 뒤 같은 명령을 다시 실행하세요.\n'; exit 0
+  fi
+  step=ngrok; say "시작"; do_ngrok
+  if [[ ! -f "$cache/autoware.done" ]]; then step=autoware; say "시작"; do_autoware; touch "$cache/autoware.done"; fi
+  if [[ ! -f "$cache/truck.done" ]]; then step=truck; say "시작"; do_truck; touch "$cache/truck.done"; fi
+  step=assets; say "시작"; do_assets
+  step=verify; say "시작"; do_verify
+}
+
+step="${1:-}"
+[[ $# -eq 1 ]] || { usage; exit 2; }
 [[ $EUID -ne 0 ]] || die "sudo 없이 실행하세요. 필요한 단계에서만 비밀번호를 묻습니다."
 case "$step" in
-  check|deps|autoware|truck|assets|verify) "do_$step" ;;
-  all)
-    [[ -n "$bundle" ]] || die "--bundle 로 묶음 폴더를 지정하세요."
-    for step in check deps autoware truck assets verify; do say "시작"; "do_$step"; done ;;
+  all|check|deps|autoware|truck|assets|ngrok|verify) "do_$step" ;;
   *) usage; exit 2 ;;
 esac

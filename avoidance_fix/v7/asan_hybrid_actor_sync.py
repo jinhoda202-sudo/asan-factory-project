@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Start Asan CARLA with native RViz and LiDAR obstacle perception."""
 import argparse
-from copy import deepcopy
 import importlib.util
 import inspect
 import math
@@ -15,7 +14,9 @@ import time
 MODE_TOPIC = "/api/operation_mode/state"
 OBJECTS_TOPIC = "/perception/object_recognition/objects"
 LIDAR_OBJECTS = "/simulation/asan_hybrid/lidar/objects"
-NATIVE_OBJECTS = "/simulation/asan_hybrid/native/objects"
+LIDAR_CLUSTERS = "/perception/object_recognition/detection/clustering/objects"
+# The planner only receives what the LiDAR pipeline recognised. No CARLA actor
+# position, size or class is read for obstacles anywhere in this program.
 
 def running_script(filename):
     for file in Path("/proc").glob("[0-9]*/cmdline"):
@@ -229,278 +230,127 @@ def patch_lidar_density(text, points_per_second):
     return text.replace(original, f"        count = {value}", 1)
 
 
-def object_position(obj):
-    return obj.kinematics.initial_pose_with_covariance.pose.position
-
-
-def distance(a, b):
-    return math.hypot(a.x - b.x, a.y - b.y)
-
-
-def label(obj):
-    return max(obj.classification, key=lambda value: value.probability).label if obj.classification else 0
-
-
-# Only RViz-spawned CARLA actors use simulator ground truth; ordinary traffic
-# and all unmatched real LiDAR objects are left untouched.
-def heading(q):
-    return math.atan2(2*(q.w*q.z+q.x*q.y), 1-2*(q.y*q.y+q.z*q.z))
-
-
-def _contained_duplicate(lidar, actor):
-    # Require compatible classes and the entire reported footprint to be
-    # inside the same actor's measured bounding box (small sensor tolerance).
-    ll, al = label(lidar), label(actor)
-    if ll and ll != al and not (ll in (1,2,3,4) and al in (1,2,3,4)):
-        return False
-    if lidar.shape.type != lidar.shape.BOUNDING_BOX:
-        return False
-    lp = lidar.kinematics.initial_pose_with_covariance.pose
-    ap = actor.kinematics.initial_pose_with_covariance.pose
-    ld, ad = lidar.shape.dimensions, actor.shape.dimensions
-    if min(ld.x,ld.y,ad.x,ad.y) <= 0:
-        return False
-    if abs(lp.position.z-ap.position.z) > max(1.0, ad.z):
-        return False
-    ly, ay = heading(lp.orientation), heading(ap.orientation)
-    for u in (-ld.x/2,ld.x/2):
-        for v in (-ld.y/2,ld.y/2):
-            x=lp.position.x+u*math.cos(ly)-v*math.sin(ly)-ap.position.x
-            y=lp.position.y+u*math.sin(ly)+v*math.cos(ly)-ap.position.y
-            if abs(x*math.cos(ay)+y*math.sin(ay)) > ad.x/2+0.35:
-                return False
-            if abs(-x*math.sin(ay)+y*math.cos(ay)) > ad.y/2+0.35:
-                return False
-    return True
-
-
-def duplicate_of(lidar, actor):
-    if _contained_duplicate(lidar, actor):
-        return True
-    # Simulator-only: CenterPoint can shift/resize the same large vehicle box.
-    # Use a strict overlap gate; never remove pedestrians, unknowns, or nearby
-    # separate obstacles on the basis of this relaxed test.
-    if label(lidar) not in (1,2,3,4) or label(actor) not in (1,2,3,4):
-        return False
-    if lidar.shape.type != lidar.shape.BOUNDING_BOX or actor.shape.type != actor.shape.BOUNDING_BOX:
-        return False
-    lp=lidar.kinematics.initial_pose_with_covariance.pose
-    ap=actor.kinematics.initial_pose_with_covariance.pose
-    ld,ad=lidar.shape.dimensions,actor.shape.dimensions
-    if not all(math.isfinite(v) and v>0 for v in (ld.x,ld.y,ld.z,ad.x,ad.y,ad.z)):
-        return False
-    if abs(lp.position.z-ap.position.z)>1.0:
-        return False
-    ay=heading(ap.orientation); ly=heading(lp.orientation)
-    dx=lp.position.x-ap.position.x; dy=lp.position.y-ap.position.y
-    if abs(dx*math.cos(ay)+dy*math.sin(ay))>1.0 or abs(-dx*math.sin(ay)+dy*math.cos(ay))>0.5:
-        return False
-    if abs(math.sin(ly-ay))>0.35:
-        return False
-    try:
-        from shapely.geometry import Polygon
-        def poly(p,d,yaw):
-            return Polygon([(p.position.x+u*math.cos(yaw)-v*math.sin(yaw),
-                             p.position.y+u*math.sin(yaw)+v*math.cos(yaw))
-                            for u,v in ((-d.x/2,-d.y/2),(d.x/2,-d.y/2),(d.x/2,d.y/2),(-d.x/2,d.y/2))])
-        a,b=poly(lp,ld,ly),poly(ap,ad,ay)
-        return a.intersection(b).area / a.union(b).area >= 0.65
-    except (ImportError, ValueError, ArithmeticError):
-        return False
-
-
-def fuse_actor_objects(lidar, actors):
-    # One stable object per CARLA actor. Ambiguous LiDAR observations remain
-    # present rather than suppressing a potentially separate obstacle.
-    result = []
-    for obj in lidar:
-        matches = [a for a in actors if duplicate_of(obj,a)]
-        if len(matches) != 1:
-            result.append(obj)
-    result.extend(actors)
-    return result
-
-
-def fusion_worker(near, limit):
-    import carla
+def lidar_only_worker():
+    """LiDAR objects -> steady standing vehicles -> planner. No CARLA connection at all."""
+    from copy import deepcopy
     import uuid
     import rclpy
-    from autoware_perception_msgs.msg import PredictedObjects, PredictedObject, ObjectClassification, PredictedPath, Shape
-    from geometry_msgs.msg import Pose
+    from autoware_perception_msgs.msg import DetectedObjects, ObjectClassification, PredictedObject, PredictedObjects, PredictedPath
     from nav_msgs.msg import Odometry
     from rclpy.executors import ExternalShutdownException
     from rclpy.node import Node
     from rclpy.parameter import Parameter
-    from rclpy.qos import qos_profile_sensor_data
-    from rosgraph_msgs.msg import Clock
-    from asan_fusion_clock import FusionClock
+    from rclpy.qos import QoSProfile, ReliabilityPolicy, qos_profile_sensor_data
+    import numpy as np
+    from autoware_planning_msgs.msg import Trajectory
+    from geometry_msgs.msg import Pose
+    from sensor_msgs.msg import PointCloud2
+    from sensor_msgs_py import point_cloud2
+    from asan_lidar_people import PeopleFinder
+    from asan_lidar_stabilizer import Seen, Stabilizer
 
-    def stamp(msg):
-        return msg.header.stamp.sec+msg.header.stamp.nanosec/1e9
+    def heading(q):
+        return math.atan2(2*(q.w*q.z+q.x*q.y), 1-2*(q.y*q.y+q.z*q.z))
 
-    def actor_object(actor, snapshot, age):
-        state=snapshot.find(actor.id)
-        if state is None:
-            raise RuntimeError(f'actor snapshot missing: {actor.id}')
-        tf=state.get_transform(); box=actor.bounding_box
-        verts=box.get_world_vertices(tf)
-        if len(verts)!=8:
-            raise RuntimeError('CARLA bounding box unavailable')
-        v=state.get_velocity()
-        x=sum(p.x for p in verts)/8-v.x*age
-        y=-sum(p.y for p in verts)/8+v.y*age
-        z=sum(p.z for p in verts)/8-v.z*age
-        yaw=-math.radians(tf.rotation.yaw+box.rotation.yaw)
-        obj=PredictedObject()
-        obj.object_id.uuid=list(uuid.uuid5(uuid.NAMESPACE_URL, f'asan-rviz-actor:{actor.id}:{actor.type_id}').bytes)
-        obj.existence_probability=1.0
-        cl=ObjectClassification(); model=actor.type_id.lower()
-        cl.label=(cl.PEDESTRIAN if model.startswith('walker.') else cl.BUS if 'bus' in model or 'fusorosa' in model or model == 'vehicle.carlamotors.carlacola' else cl.TRUCK if 'truck' in model or 'hgv' in model else cl.CAR)
-        cl.probability=1.0; obj.classification=[cl]
-        kin=obj.kinematics
-        pose=kin.initial_pose_with_covariance.pose
-        pose.position.x=x;pose.position.y=y;pose.position.z=z
-        pose.orientation.z=math.sin(yaw/2);pose.orientation.w=math.cos(yaw/2)
-        # Autoware twist is in the object's body frame; CARLA uses left-handed Y.
-        twist=kin.initial_twist_with_covariance.twist
-        vx,vy=v.x,-v.y
-        if model.startswith("vehicle.") and math.hypot(vx,vy)<0.05:
-            vx=vy=0.0
-        twist.linear.x=vx*math.cos(yaw)+vy*math.sin(yaw)
-        twist.linear.y=-vx*math.sin(yaw)+vy*math.cos(yaw)
-        twist.linear.z=v.z
-        twist.angular.z=-math.radians(state.get_angular_velocity().z)
-        acc=state.get_acceleration(); ax,ay=acc.x,-acc.y
-        kin.initial_acceleration_with_covariance.accel.linear.x=ax*math.cos(yaw)+ay*math.sin(yaw)
-        kin.initial_acceleration_with_covariance.accel.linear.y=-ax*math.sin(yaw)+ay*math.cos(yaw)
-        obj.shape.type=Shape.BOUNDING_BOX
-        obj.shape.dimensions.x=2*box.extent.x;obj.shape.dimensions.y=2*box.extent.y;obj.shape.dimensions.z=2*box.extent.z
-        if min(obj.shape.dimensions.x,obj.shape.dimensions.y,obj.shape.dimensions.z)<=0:
-            raise RuntimeError('invalid CARLA dimensions')
-        path=PredictedPath();path.confidence=1.0;path.time_step.nanosec=500000000
-        # Stationary actors stay stationary. Moving actors retain measured motion.
-        # Constant velocity is only a simple simulator prediction; native planner
-        # safety and unmatched LiDAR predictions remain enabled.
-        for i in range(21):
-            t=i*0.5; p=deepcopy(pose)
-            p.position.x+=vx*t;p.position.y+=vy*t;p.position.z+=v.z*t
-            path.path.append(p)
-        kin.predicted_paths=[path]
-        return obj
-
-    class Fusion(Node):
+    class LidarOnly(Node):
         def __init__(self):
             super().__init__('asan_hybrid_perception',parameter_overrides=[Parameter('use_sim_time',value=True)])
-            self.samples={}; self.last_status=None; self.last_log=0.0; self.world=None
-            self.last_unmatched=[]; self.last_lidar_stamp=None
-            self.alignment=FusionClock(); self.clock_sample=None; self.clock_wall=0.0
-            self.create_subscription(Clock, "/clock", self.on_clock_sample, qos_profile_sensor_data)
-            from map_audit import load_map
-            self.roads=load_map(Path(__file__).with_name("asan_corner_6577_integrated.osm"))[0]
-            self.last_map_log=0.0
-            self.client=carla.Client('127.0.0.1',2000); self.client.set_timeout(0.7)
+            self.received=0; self.raw=self.sent=self.held=0; self.last=0.0
+            self.ego=None; self.clusters=[]; self.stabilizer=Stabilizer()
             self.output=self.create_publisher(PredictedObjects,OBJECTS_TOPIC,10)
-            self.sub_lidar=self.create_subscription(PredictedObjects,LIDAR_OBJECTS,lambda m:self.samples.update(lidar=m),qos_profile_sensor_data)
-            self.sub_ego=self.create_subscription(Odometry,'/localization/kinematic_state',lambda m:self.samples.update(ego=m),qos_profile_sensor_data)
-            self.create_timer(0.1,self.update)
-        def on_clock_sample(self,msg):
-            self.clock_sample=msg.clock.sec+msg.clock.nanosec/1e9
-            self.clock_wall=time.monotonic()
-        def status(self,text):
-            wall=time.monotonic()
-            if text!=self.last_status or wall-self.last_log>=5.0:
-                self.get_logger().info(text); self.last_status=text; self.last_log=wall
-        def update(self):
+            self.create_subscription(PredictedObjects,LIDAR_OBJECTS,self.forward,qos_profile_sensor_data)
+            self.create_subscription(DetectedObjects,LIDAR_CLUSTERS,self.on_clusters,qos_profile_sensor_data)
+            self.create_subscription(Odometry,'/localization/kinematic_state',self.on_ego,qos_profile_sensor_data)
+            self.people=PeopleFinder(); self.walkers=[]; self.walkers_at=0.0; self.path=None; self.poses=[]; self.vehicles=[]; self.walked=set()
+            if os.environ.get('ASAN_LIDAR_PEOPLE')=='1':     # off by default: replayed on recordings only, not driven yet
+                self.create_subscription(PointCloud2,'/perception/obstacle_segmentation/pointcloud',self.on_points,
+                                         QoSProfile(depth=1,reliability=ReliabilityPolicy.BEST_EFFORT))
+                self.create_subscription(Trajectory,'/planning/trajectory',self.on_path,1)
+            self.create_timer(5.0,self.report)
+        def on_ego(self,msg):
+            p=msg.pose.pose; self.ego=(p.position.x,p.position.y,heading(p.orientation))
+            self.poses=self.poses[-199:]+[(msg.header.stamp.sec+msg.header.stamp.nanosec/1e9,*self.ego,p.position.z)]
+        def on_path(self,msg):
+            if len(msg.points)>1: self.path=np.array([(q.pose.position.x,q.pose.position.y) for q in msg.points[::4]],dtype=float)
+        def on_points(self,msg):
+            if not self.poses or self.path is None or len(self.path)<2: return
+            now=msg.header.stamp.sec+msg.header.stamp.nanosec/1e9
+            _,x,y,yaw,z=min(self.poses,key=lambda e:abs(e[0]-now))       # where the truck was when the points were taken
+            a=point_cloud2.read_points(msg,field_names=('x','y','z'),skip_nans=True)
+            px,py,pz=(np.asarray(a[k],dtype=float) for k in 'xyz')
+            if msg.header.frame_id=='map': points=np.stack([px,py,pz-z],1)
+            else:
+                c,s=math.cos(yaw),math.sin(yaw); points=np.stack([x+px*c-py*s,y+px*s+py*c,pz],1)
+            found=self.people.step(now,points,(x,y,yaw),self.path,self.vehicles)
+            self.walkers=[(w.id,*w.at(now),w.vx,w.vy,z) for w in found]; self.walkers_at=now
+            for w in found:
+                if w.id in self.walked: continue
+                self.walked.add(w.id); d=math.hypot(w.at(now)[0]-x,w.at(now)[1]-y)
+                self.get_logger().info(f'[ASAN_PEOPLE] walking person seen by LiDAR, {d:.0f} m away, {math.hypot(w.vx,w.vy):.1f} m/s')
+        def walker(self,w,now):
+            """A person found by movement, as the planner expects it: heading = walking direction."""
+            i,x,y,vx,vy,z=w; v=math.hypot(vx,vy); yaw=math.atan2(vy,vx); dt=min(max(now-self.walkers_at,0.0),0.5)
+            o=PredictedObject(); o.object_id.uuid=list(uuid.uuid5(uuid.NAMESPACE_OID,f'asan-person-{i}').bytes); o.existence_probability=0.9
+            label=ObjectClassification(); label.label=ObjectClassification.PEDESTRIAN; label.probability=1.0; o.classification=[label]
+            o.shape.type=o.shape.BOUNDING_BOX; o.shape.dimensions.x=o.shape.dimensions.y=0.6; o.shape.dimensions.z=1.7
+            def pose(t):
+                q=Pose(); q.position.x,q.position.y,q.position.z=x+vx*t,y+vy*t,z+0.85
+                q.orientation.z,q.orientation.w=math.sin(yaw/2),math.cos(yaw/2); return q
+            k=o.kinematics; k.initial_pose_with_covariance.pose=pose(dt); k.initial_twist_with_covariance.twist.linear.x=v
+            path=PredictedPath(); path.confidence=1.0; path.time_step.nanosec=500000000
+            path.path=[pose(dt+0.5*j) for j in range(21)]; k.predicted_paths=[path]
+            return o
+        def on_clusters(self,msg):
+            if self.ego is None: return
+            x,y,yaw=self.ego if msg.header.frame_id!='map' else (0.0,0.0,0.0)
+            c,s=math.cos(yaw),math.sin(yaw); out=[]
+            for o in msg.objects:
+                q=o.kinematics.pose_with_covariance.pose.position
+                out.append((x+q.x*c-q.y*s,y+q.x*s+q.y*c))
+            self.clusters=out
+        def seen(self,o,now):
+            k=o.kinematics; p=k.initial_pose_with_covariance.pose; v=k.initial_twist_with_covariance.twist.linear
+            d=o.shape.dimensions; c=max(o.classification,key=lambda z:z.probability).label if o.classification else 0
+            if o.shape.type!=o.shape.BOUNDING_BOX: c=0      # only real boxes are smoothed
+            return Seen(now,p.position.x,p.position.y,heading(p.orientation),d.x,d.y,d.z,p.position.z,c,math.hypot(v.x,v.y),o.existence_probability,o)
+        def standing(self,track,e):
+            o=deepcopy(track.source); k=o.kinematics; p=k.initial_pose_with_covariance.pose
+            if getattr(track,'sent_identity',None)!=track.identity:
+                track.sent_identity=track.identity; track.object_id=deepcopy(o.object_id)
+                track.object_id.uuid=list(uuid.uuid4().bytes)
+            o.object_id=track.object_id; o.existence_probability=float(max(e.p,0.5))
+            label=ObjectClassification(); label.label=e.label; label.probability=1.0; o.classification=[label]
+            p.position.x,p.position.y,p.position.z=e.x,e.y,e.z
+            p.orientation.x=p.orientation.y=0.0; p.orientation.z,p.orientation.w=math.sin(e.yaw/2),math.cos(e.yaw/2)
+            o.shape.dimensions.x,o.shape.dimensions.y,o.shape.dimensions.z=e.l,e.w,e.h
+            for vec in (k.initial_twist_with_covariance.twist,k.initial_acceleration_with_covariance.accel):
+                vec.linear.x=vec.linear.y=vec.linear.z=0.0; vec.angular.x=vec.angular.y=vec.angular.z=0.0
+            path=PredictedPath(); path.confidence=1.0; path.time_step.nanosec=500000000
+            path.path=[deepcopy(p) for _ in range(21)]; k.predicted_paths=[path]
+            return o
+        def forward(self,msg):
+            self.received+=1; self.last=time.monotonic(); self.raw=len(msg.objects)
+            if msg.header.frame_id!='map': self.output.publish(msg); return
+            now=msg.header.stamp.sec+msg.header.stamp.nanosec/1e9
+            through,kept=self.stabilizer.step(now,[self.seen(o,now) for o in msg.objects],self.clusters,self.ego)
+            out=PredictedObjects(); out.header=msg.header
+            out.objects=[d.source for d in through]+[self.standing(t,e) for t,e in kept]
+            self.vehicles=[(e.x,e.y,e.yaw,e.l,e.w) for _,e in kept]
+            if now-self.walkers_at<0.8:
+                for w in self.walkers:          # replaces the stock box of the same person, if there is one
+                    out.objects=[o for o in out.objects if not (max(o.classification,key=lambda z:z.probability).label if o.classification else 0) in (0,7)
+                                 or math.hypot(o.kinematics.initial_pose_with_covariance.pose.position.x-w[1],o.kinematics.initial_pose_with_covariance.pose.position.y-w[2])>1.2]
+                    out.objects.append(self.walker(w,now))
+            self.held=sum(now-t.last>0.05 for t,_ in kept); self.sent=len(out.objects); self.output.publish(out)
+        def report(self):
             if self.count_publishers(OBJECTS_TOPIC)>1:
-                self.status('[ASAN_SYNC] ERROR final topic has another publisher; stop duplicate output');return
-            now=self.get_clock().now().nanoseconds/1e9
-            if now<=0.0:return
-            real=self.samples.get('lidar'); odom=self.samples.get('ego')
-            fresh=real is not None and real.header.frame_id=='map' and -0.1<=now-stamp(real)<=0.8
-            ego_fresh=odom is not None and odom.header.frame_id=='map' and -0.1<=now-stamp(odom)<=0.8
-            if not ego_fresh:
-                if fresh:self.output.publish(real)
-                self.status('[ASAN_SYNC] odometry map/time not ready; no actor injection');return
-            try:
-                if self.world is None:
-                    self.world=self.client.get_world()
-                    if self.world.get_map().name.rsplit('/',1)[-1]!='AsanFactory02':raise RuntimeError('unexpected map')
-                snapshot=self.world.get_snapshot()
-                vehicles=list(self.world.get_actors().filter('vehicle.project.boxtruck'))
-                if len(vehicles)!=1:raise RuntimeError(f'ego boxtruck count={len(vehicles)}')
-                ego_state=snapshot.find(vehicles[0].id)
-                if ego_state is None:raise RuntimeError('ego snapshot missing')
-                ego_location=ego_state.get_transform().location
-                ego_pos=odom.pose.pose.position
-                # Confirm CARLA and ROS use the same local XY before injecting simulator objects.
-                ego_v=ego_state.get_velocity(); odom_v=odom.twist.twist.linear
-                stationary=math.hypot(ego_v.x,ego_v.y)<=.1 and math.hypot(odom_v.x,odom_v.y)<=.1
-                raw_error=math.hypot(ego_location.x-ego_pos.x,-ego_location.y-ego_pos.y)
-                if self.clock_sample is None or not self.alignment.observe(snapshot,self.clock_sample,self.clock_wall,time.monotonic(),stationary,raw_error<=5.0):
-                    if fresh:self.output.publish(real)
-                    self.status('[ASAN_SYNC] calibrating CARLA/ROS clock while stopped; no actor injection');return
-                # Compare ego at the odometry stamp; build actors at the LiDAR stamp.
-                aligned_ego=self.alignment.at(stamp(odom)).find(vehicles[0].id)
-                if aligned_ego is None:raise RuntimeError('ego snapshot missing at odometry stamp')
-                aligned_location=aligned_ego.get_transform().location
-                spatial_error=math.hypot(aligned_location.x-ego_pos.x,-aligned_location.y-ego_pos.y)
-                if spatial_error>5.0:
-                    raise RuntimeError(f'CARLA/map coordinate mismatch ({spatial_error:.2f}m >5m, time-aligned)')
-                # Fresh LiDAR: align simulated objects to the sensor timestamp.
-                # Missing/stale LiDAR: still provide current RViz actors; retain the last
-                # unmatched sensor obstacles rather than clearing them on a dropout.
-                ref=stamp(real) if fresh else now
-                ref_snapshot=self.alignment.at(ref)
-                actors=[]
-                for actor in self.world.get_actors():
-                    if actor.attributes.get('role_name')!='asan_rviz_dummy':continue
-                    if not actor.type_id.startswith(('vehicle.','walker.')):continue
-                    # A just-created actor cannot exist at an earlier sensor stamp.
-                    if ref_snapshot.find(actor.id) is None:continue
-                    obj=actor_object(actor,ref_snapshot,0.0)
-                    if distance(object_position(obj),ego_pos)<=limit:actors.append(obj)
-                if fresh:
-                    # Keep observations not unambiguously attributable to one current actor.
-                    merged=fuse_actor_objects(real.objects,actors)
-                    self.last_unmatched=merged[:-len(actors)] if actors else merged
-                    self.last_lidar_stamp=stamp(real)
-                    output=PredictedObjects(); output.header=real.header; output.objects=merged
-                    mode=f'LiDAR+CARLA duplicate_removed={len(real.objects)+len(actors)-len(merged)}'; lidar_count=len(real.objects)
-                else:
-                    output=PredictedObjects(); output.header.frame_id='map'; output.header.stamp=self.get_clock().now().to_msg()
-                    # Simulation-only actor fallback. Old sensor objects are retained as
-                    # conservative stationary occupancy, not presented as new detections.
-                    retained=[]
-                    for old in self.last_unmatched:
-                        obj=deepcopy(old); kin=obj.kinematics
-                        twist=kin.initial_twist_with_covariance.twist
-                        twist.linear.x=twist.linear.y=twist.linear.z=0.0
-                        twist.angular.x=twist.angular.y=twist.angular.z=0.0
-                        acc=kin.initial_acceleration_with_covariance.accel
-                        acc.linear.x=acc.linear.y=acc.linear.z=0.0
-                        acc.angular.x=acc.angular.y=acc.angular.z=0.0
-                        path=PredictedPath(); path.confidence=1.0; path.time_step.nanosec=500000000
-                        path.path=[deepcopy(kin.initial_pose_with_covariance.pose) for _ in range(21)]
-                        kin.predicted_paths=[path]; retained.append(obj)
-                    output.objects=fuse_actor_objects(retained,actors)
-                    mode='SIM fallback: LiDAR missing/stale; retained last unmatched'; lidar_count=len(retained)
-                self.output.publish(output)
-                subs=self.get_subscriptions_info_by_topic(OBJECTS_TOPIC)
-                planner=any('behavior_path_planner' in info.node_name for info in subs)
-                self.status(f'[ASAN_SYNC] {mode} | clock_aligned=True offset={self.alignment.offset:.2f}s | CARLA dummy={len(actors)} LiDAR={lidar_count} final={len(output.objects)} planner_sub={planner}')
-                if time.monotonic()-self.last_map_log>=10.0:
-                    from map_audit import nearest_road
-                    gap,lane,hats=nearest_road(self.roads,ego_pos.x,ego_pos.y)
-                    self.get_logger().info(f'[ASAN_MAP_CHECK] nearest_road={lane} gap={gap:.2f}m hatched={hats} (geometric hint, not routing graph)')
-                    for obj in actors:
-                        p=object_position(obj); d,l,h=nearest_road(self.roads,p.x,p.y)
-                        self.get_logger().info(f'[ASAN_MAP_CHECK] dummy lane={l} gap={d:.2f}m hatched={h} distance={distance(p,ego_pos):.1f}m')
-                    self.last_map_log=time.monotonic()
-            except (RuntimeError,AttributeError,ValueError,TypeError) as e:
-                self.world=None
-                if fresh:self.output.publish(real)
-                self.status(f'[ASAN_SYNC] actor fallback unavailable: {e}')
-    rclpy.init(args=[]);node=Fusion()
+                self.get_logger().error('[ASAN_SYNC] final topic has another publisher; stop duplicate output')
+            if time.monotonic()-self.last>2.0:
+                self.get_logger().warning('[ASAN_SYNC] LiDAR only | no LiDAR objects message for over 2 s')
+            else:
+                self.get_logger().info(f'[ASAN_SYNC] LiDAR only | CARLA dummy=off LiDAR={self.raw} final={self.sent} bridged={self.held} walking={len(self.walkers)} messages={self.received}')
+
+    rclpy.init(args=[]);node=LidarOnly()
     try:rclpy.spin(node)
     except ExternalShutdownException:pass
     finally:
@@ -541,7 +391,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--near-lidar-m", type=float, default=30.0)
     parser.add_argument("--native-range-m", type=float, default=250.0)
-    parser.add_argument("--lidar-points-per-second", type=int, default=650000, choices=(300000, 405000, 500000, 650000),
+    # LiDAR only needs a realistic 64-channel density (2048 columns x 20 Hz);
+    # at 650k a car 45 m ahead got 4 points and a person 25 m ahead got 4.
+    parser.add_argument("--lidar-points-per-second", type=int,
+                        default=int(os.environ.get("ASAN_LIDAR_POINTS", "2600000")),
+                        choices=(300000, 405000, 500000, 650000, 1300000, 2000000, 2600000),
                         help="Override the sensor's original LiDAR density for comparison.")
     parser.add_argument("--start-timeout", type=float, default=600.0,
                         help="Seconds the booster waits for the Autoware state topic.")
@@ -564,7 +418,7 @@ def main():
     if args._worker == "camera":
         camera_worker()
     elif args._worker == "fusion":
-        fusion_worker(args.near_lidar_m, args.native_range_m)
+        lidar_only_worker()
     elif args._worker == "booster":
         wait_for_mode(args.start_timeout, reject_existing=False)
         booster = str(Path.home() / "box_truck_autoware_ws/auto_boost_boxtruck.py")
