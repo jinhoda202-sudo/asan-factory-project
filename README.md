@@ -92,7 +92,7 @@ cd ~/asan_autonomous_driving && bash run.sh ui
 - **걸어서 길을 건너는 사람 앞에서는 멈추지 못할 수 있습니다.** 서 있는 사람 앞에서는 멈춥니다.
 - LiDAR만 쓰는 최신 버전으로 전체 운송을 완주한 것은 D→C 경로 1회입니다.
 
-장애물 대응의 시험 결과와 남은 일은 [장애물_회피_정리.md](avoidance_fix/장애물_회피_정리.md)에 있습니다.
+켜 둔 회피 기능은 [장애물 회피 기능 요약](avoidance_fix/src/static_obstacle_avoidance/README.md)에, 시험 결과와 남은 일은 [장애물_회피_정리.md](avoidance_fix/장애물_회피_정리.md)에 있습니다.
 
 ## 폴더
 
