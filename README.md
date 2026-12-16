@@ -4,7 +4,7 @@ CARLA 시뮬레이터 속 아산 산업단지에서 트럭이 스스로 화물�
 
 - **자율주행:** Autoware 1.9.0 (ROS 2 Humble)
 - **시뮬레이터:** CARLA 0.9.16, 아산 공장 맵과 박스트럭
-- **장애물 대응:** LiDAR로 인식. 차량은 옆으로 피하고, 공간이 부족하거나 사람이 있으면 멈춤
+- **장애물 대응:** LiDAR로 인식. 차량은 옆으로 피하고, 공간이 부족하거나 사람이 있으면 멈추도록 설정
 - **운송 화면:** 공장 호출, 상차, 발송, 하차, 복귀
 
 ## 1. 필요한 것
@@ -86,14 +86,6 @@ cd ~/asan_autonomous_driving && bash run.sh ui
 
 자세한 사용법과 문제 해결은 [실행 방법.md](실행%20방법.md)에 있습니다.
 
-## 6. 알아 둘 점
-
-- **시뮬레이션 전용입니다.** 실제 차량에 사용하지 마세요.
-- **걸어서 길을 건너는 사람 앞에서는 멈추지 못할 수 있습니다.** 서 있는 사람 앞에서는 멈춥니다.
-- LiDAR만 쓰는 최신 버전으로 전체 운송을 완주한 것은 D→C 경로 1회입니다.
-
-켜 둔 회피 기능은 [장애물 회피 기능 요약](avoidance_fix/src/static_obstacle_avoidance/README.md)에, 시험 결과와 남은 일은 [장애물_회피_정리.md](avoidance_fix/장애물_회피_정리.md)에 있습니다.
-
 ## 폴더
 
 | 위치 | 내용 |
@@ -104,4 +96,4 @@ cd ~/asan_autonomous_driving && bash run.sh ui
 | `03_vehicle_ws` | 박스트럭 ROS 패키지 |
 | `04_autoware_changes` | Autoware에 적용할 변경 내용 |
 | `06_map_data` | 점군 지도, 공장 위치 |
-| `avoidance_fix` | Autoware 실행 파일, LiDAR 인식과 장애물 회피 |
+| `avoidance_fix` | Autoware 실행 파일, LiDAR 인식과 장애물 회피 ([기능 요약](avoidance_fix/src/static_obstacle_avoidance/README.md)) |
