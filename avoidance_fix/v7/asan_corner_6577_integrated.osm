@@ -1,5 +1,15 @@
 <?xml version='1.0' encoding='utf-8'?>
 <osm version="0.6">
+ <node id="47685" visible="true" version="1" lat="36.9015662574" lon="127.0579903368">
+  <tag k="ele" v="0.0" />
+  <tag k="local_x" v="-373.2754" />
+  <tag k="local_y" v="-254.0423" />
+ </node>
+ <node id="47686" visible="true" version="1" lat="36.9015662588" lon="127.0580162451">
+  <tag k="ele" v="0.0" />
+  <tag k="local_x" v="-370.9663" />
+  <tag k="local_y" v="-254.0423" />
+ </node>
  <node id="1" visible="true" version="1" lat="36.8998201147" lon="127.0631140054">
   <tag k="ele" v="0.0" />
   <tag k="local_x" v="83.3800" />
@@ -195279,23 +195289,12 @@
   <tag k="subtype" v="solid" />
  </way>
  <way id="558" visible="true" version="1">
-  <nd ref="554" />
+  <nd ref="47685" />
   <nd ref="555" />
   <tag k="type" v="line_thin" />
   <tag k="subtype" v="solid_solid" />
  </way>
  <way id="559" visible="true" version="1">
-  <nd ref="556" />
-  <nd ref="16830" />
-  <nd ref="34988" />
-  <nd ref="34989" />
-  <nd ref="34990" />
-  <nd ref="34991" />
-  <nd ref="34992" />
-  <nd ref="34993" />
-  <nd ref="34994" />
-  <nd ref="34995" />
-  <nd ref="34996" />
   <nd ref="34997" />
   <nd ref="34998" />
   <nd ref="34999" />
@@ -199751,6 +199750,7 @@
   <nd ref="541" />
   <nd ref="2483" />
   <nd ref="554" />
+  <nd ref="47685" />
   <tag k="type" v="virtual" />
  </way>
  <way id="2486" visible="true" version="1">
@@ -199764,7 +199764,15 @@
   <nd ref="36963" />
   <nd ref="36964" />
   <nd ref="36965" />
-  <nd ref="556" />
+  <nd ref="34989" />
+  <nd ref="34990" />
+  <nd ref="34991" />
+  <nd ref="34992" />
+  <nd ref="34993" />
+  <nd ref="34994" />
+  <nd ref="34995" />
+  <nd ref="34996" />
+  <nd ref="34997" />
   <tag k="type" v="virtual" />
  </way>
  <way id="2490" visible="true" version="1">
@@ -199850,6 +199858,16 @@
   <tag k="type" v="virtual" />
  </way>
  <way id="2596" visible="true" version="1">
+  <nd ref="1815" />
+  <nd ref="1816" />
+  <nd ref="1817" />
+  <nd ref="1818" />
+  <nd ref="1819" />
+  <nd ref="1820" />
+  <nd ref="1821" />
+  <nd ref="1822" />
+  <nd ref="1823" />
+  <nd ref="1824" />
   <nd ref="1825" />
   <nd ref="2546" />
   <nd ref="2547" />
@@ -199877,6 +199895,7 @@
   <nd ref="2569" />
   <nd ref="2570" />
   <nd ref="554" />
+  <nd ref="47685" />
   <tag k="type" v="virtual" />
  </way>
  <way id="2597" visible="true" version="1">
@@ -199910,6 +199929,16 @@
   <tag k="type" v="virtual" />
  </way>
  <way id="2661" visible="true" version="1">
+  <nd ref="1815" />
+  <nd ref="1816" />
+  <nd ref="1817" />
+  <nd ref="1818" />
+  <nd ref="1819" />
+  <nd ref="1820" />
+  <nd ref="1821" />
+  <nd ref="1822" />
+  <nd ref="1823" />
+  <nd ref="1824" />
   <nd ref="1825" />
   <nd ref="2599" />
   <nd ref="2600" />
@@ -199946,6 +199975,18 @@
   <tag k="type" v="virtual" />
  </way>
  <way id="2662" visible="true" version="1">
+  <nd ref="1835" />
+  <nd ref="1836" />
+  <nd ref="1837" />
+  <nd ref="1838" />
+  <nd ref="1839" />
+  <nd ref="1840" />
+  <nd ref="1841" />
+  <nd ref="1842" />
+  <nd ref="1843" />
+  <nd ref="1844" />
+  <nd ref="1845" />
+  <nd ref="28377" />
   <nd ref="1846" />
   <nd ref="2630" />
   <nd ref="2631" />
@@ -207480,16 +207521,6 @@
   <nd ref="1813" />
   <nd ref="1814" />
   <nd ref="1815" />
-  <nd ref="1816" />
-  <nd ref="1817" />
-  <nd ref="1818" />
-  <nd ref="1819" />
-  <nd ref="1820" />
-  <nd ref="1821" />
-  <nd ref="1822" />
-  <nd ref="1823" />
-  <nd ref="1824" />
-  <nd ref="1825" />
   <tag k="type" v="line_thin" />
   <tag k="subtype" v="solid_solid" />
  </way>
@@ -207499,18 +207530,6 @@
   <nd ref="1833" />
   <nd ref="1834" />
   <nd ref="1835" />
-  <nd ref="1836" />
-  <nd ref="1837" />
-  <nd ref="1838" />
-  <nd ref="1839" />
-  <nd ref="1840" />
-  <nd ref="1841" />
-  <nd ref="1842" />
-  <nd ref="1843" />
-  <nd ref="1844" />
-  <nd ref="1845" />
-  <nd ref="28377" />
-  <nd ref="1846" />
   <tag k="type" v="line_thin" />
   <tag k="subtype" v="solid" />
  </way>
@@ -230855,6 +230874,9 @@
   <nd ref="47512" />
   <nd ref="47513" />
   <nd ref="47514" />
+ </way>
+ <way id="47555" visible="true" version="1">
+  <nd ref="47514" />
   <nd ref="47515" />
   <nd ref="47516" />
   <nd ref="47517" />
@@ -230880,9 +230902,6 @@
   <nd ref="47537" />
   <nd ref="47538" />
   <nd ref="47509" />
- </way>
- <way id="47555" visible="true" version="1">
-  <nd ref="47509" />
   <nd ref="47540" />
   <nd ref="47541" />
   <nd ref="47542" />
@@ -230898,9 +230917,6 @@
   <nd ref="47552" />
   <nd ref="47553" />
   <nd ref="47554" />
-  <nd ref="47510" />
- </way>
- <way id="47672" visible="true" version="1">
   <nd ref="47510" />
   <nd ref="47618" />
   <nd ref="47619" />
@@ -230953,9 +230969,10 @@
   <nd ref="47666" />
   <nd ref="47667" />
   <nd ref="47668" />
-  <nd ref="47669" />
-  <nd ref="47670" />
-  <nd ref="47671" />
+  <nd ref="47686" />
+ </way>
+ <way id="47672" visible="true" version="1">
+  <nd ref="47686" />
   <nd ref="47556" />
   <nd ref="47557" />
   <nd ref="47558" />
@@ -231021,6 +231038,18 @@
   <nd ref="47508" />
  </way>
  <way id="47684" visible="true" version="1">
+  <nd ref="1835" />
+  <nd ref="1836" />
+  <nd ref="1837" />
+  <nd ref="1838" />
+  <nd ref="1839" />
+  <nd ref="1840" />
+  <nd ref="1841" />
+  <nd ref="1842" />
+  <nd ref="1843" />
+  <nd ref="1844" />
+  <nd ref="1845" />
+  <nd ref="28377" />
   <nd ref="1846" />
   <nd ref="47673" />
   <nd ref="47674" />
@@ -231034,6 +231063,17 @@
   <nd ref="47682" />
   <nd ref="47683" />
   <nd ref="556" />
+  <nd ref="16830" />
+  <nd ref="34988" />
+  <nd ref="34989" />
+  <nd ref="34990" />
+  <nd ref="34991" />
+  <nd ref="34992" />
+  <nd ref="34993" />
+  <nd ref="34994" />
+  <nd ref="34995" />
+  <nd ref="34996" />
+  <nd ref="34997" />
  </way>
  <relation id="7" visible="true" version="1">
   <member type="way" ref="5" role="left" />
